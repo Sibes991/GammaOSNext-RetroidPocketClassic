@@ -1,0 +1,6 @@
+id=rpc-power-profiles
+name=RP Classic performance modes and fan curve
+version=v0.1
+versionCode=1
+author=gammaos-rpc-fork
+description=Retroid Pocket Classic on the GammaOS v1.0.0 vendor: re-applies the chosen performance mode after boot (Max no longer reverts to stock), Power-save uses ceilings instead of a pinned 499 MHz floor (audio crackle, issue 115), screen-off clock caps, fan curve that finds sensors by type, with hysteresis and a run-at-full failsafe. Frequencies and governors only; no voltage change or overclock. The shutdown fix is the separate rpc-shutdown-fix module.

@@ -1,0 +1,22 @@
+# Copy to %UserProfile%\.wslconfig (C:\Users\<you>\.wslconfig) BEFORE installing the
+# Ubuntu distro (defaultVhdSize only applies to disks created afterwards).
+# Applies to every WSL 2 distro. Run `wsl --shutdown` after any edit.
+# Paths need doubled backslashes.
+
+[wsl2]
+# 31 GB host: give the build VM 26 GB and leave about 5 GB for Windows.
+# (The WSL default is 50% of RAM, about 15.5 GB, too little for a Soong analysis.)
+memory=26GB
+
+# Ryzen 7 9800X3D = 8 cores / 16 threads. The GammaOS build runs make -j<physical cores>.
+processors=16
+
+# A full Soong analysis wants about 20 GB of heap; build-image.sh sets GOMEMLIMIT to 2/3 of
+# MemTotal when the VM has less than 30 GB. Swap catches the peaks. Keep it on the big NVMe
+# G: drive instead of the default %Temp%\swap.vhdx on C:.
+swap=32GB
+swapFile=G:\\WSL\\swap.vhdx
+
+# Upper bound of the distro's ext4.vhdx (default 1 TB). Source + .git + LFS is about
+# 150-180 GB and out/ grows past 200 GB, so 1.2 TB leaves room for a second tree.
+defaultVhdSize=1200GB

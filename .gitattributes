@@ -1,0 +1,13 @@
+# Files that run on the device or in Linux must keep LF line endings.
+# A CRLF shell script fails to execute on Android, which would silently
+# disable the shutdown fix.
+*.sh     text eol=lf
+*.rc     text eol=lf
+*.prop   text eol=lf
+*.mk     text eol=lf
+*.patch  text eol=lf
+*.py     text eol=lf
+.wslconfig text eol=crlf
+*.ps1    text eol=crlf
+update-binary text eol=lf
+updater-script text eol=lf

@@ -1,0 +1,50 @@
+--- a/frameworks/base/packages/SystemUI/src/com/android/systemui/qs/tiles/PerformanceTile.java
++++ b/frameworks/base/packages/SystemUI/src/com/android/systemui/qs/tiles/PerformanceTile.java
+@@ -80,9 +80,9 @@
+         super(host, qsEventLogger, bgLooper, mainHandler, falsingManager, metricsLogger,
+               statusBarStateController, activityStarter, qsLogger);
+ 
+-        // 1) Read the persisted prop (default to max if missing), map to our state enum
++        // 1) Read the persisted prop (default to stock if missing), map to our state enum
+         currentState = mapPropToState(
+-                SystemProperties.get(PROP_PERF_MODE, MODE_MAX)
++                SystemProperties.get(PROP_PERF_MODE, MODE_STOCK)
+         );
+ 
+         // 2) Re-apply it (in case it's been changed externally between boots)
+@@ -109,7 +109,7 @@
+         if (listening) {
+             // Re-read the prop when QS panel is opened
+             int newState = mapPropToState(
+-                    SystemProperties.get(PROP_PERF_MODE, MODE_MAX)
++                    SystemProperties.get(PROP_PERF_MODE, MODE_STOCK)
+             );
+             // If it changed externally, update and refresh tile
+             if (newState != currentState) {
+@@ -171,14 +171,14 @@
+ 
+     /**
+      * Map the string prop ("stock"/"powersave"/"max") to our integer state.
+-     * Invalid or missing values default to MAX.
++     * Invalid or missing values default to STOCK.
+      */
+     private int mapPropToState(String mode) {
+         if (MODE_POWERSAVE.equals(mode)) return STATE_POWERSAVE;
+         if (MODE_MAX.equals(mode))       return STATE_MAX;
+         if (MODE_STOCK.equals(mode))     return STATE_STOCK;
+-        // default to max on invalid
+-        return STATE_MAX;
++        // default to stock on invalid
++        return STATE_STOCK;
+     }
+ 
+     /**
+@@ -224,7 +224,7 @@
+              || Intent.ACTION_BOOT_COMPLETED.equals(action)) {
+                 // Re-read the prop in case it was changed elsewhere
+                 currentState = mapPropToState(
+-                        SystemProperties.get(PROP_PERF_MODE, MODE_MAX)
++                        SystemProperties.get(PROP_PERF_MODE, MODE_STOCK)
+                 );
+                 // Re-apply it just to be safe, and update UI
+                 applyState(currentState);

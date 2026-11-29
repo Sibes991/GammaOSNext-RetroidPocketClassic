@@ -1,0 +1,6 @@
+id=rpc-shutdown-fix
+name=RP Classic shutdown/reboot hang fix
+version=v1.0
+versionCode=1
+author=gammaos-rpc-fork
+description=Replaces the v1.0.0 vendor instant_shutdown_service.sh, whose sys.powerctl poll never returns on Android 14 and leaves init hung at power-off and reboot. Safe on v1.0.0 (Android 13) too: shutdown then goes through init's normal clean path.

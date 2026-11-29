@@ -1,0 +1,55 @@
+# GammaOS fork: Retroid Pocket Classic fixes for running the Android 14 system image over
+# the Android 12 (VNDK 32) vendor that GammaOS Next v1.0.0 flashed (vendor_custom.img).
+#
+# Every action is gated on the RPC's vendor identity: board platform "parrot" with vendor
+# manufacturer "Moorechip". No other GammaOS vendor has both (the RP Duo is "sun", the
+# Duo Lite "trinket"), so this file does nothing on the other devices the GSI boots on.
+# Uses the GammaOS init builtin if_file (system/core/init/builtins.cpp).
+#
+# Mounts are done in post-fs: / is MS_SHARED|MS_REC (init/mount_namespace.cpp), so they
+# propagate to the default mount namespace, as GammaOS's own usb_audio_policy bind mount in
+# device/gammaos/gammaos.rc does. Neither the replacements nor the vendor partition need to
+# change for this to work, and it does not depend on Magisk. If the Magisk modules
+# rpc-shutdown-fix is also installed, Magisk's mounts sit on top.
+
+on post-fs && property:ro.board.platform=parrot && property:ro.product.vendor.manufacturer=Moorechip
+    # 1. Shutdown/reboot hang. The vendor "on shutdown" hook execs this script, and the
+    #    v1.0.0 one polls sys.powerctl, which LineageOS 21 init never stores.
+    if_file /vendor/bin/instant_shutdown_service.sh mount none /system/bin/gammaos-rpc-shutdown-hook.sh /vendor/bin/instant_shutdown_service.sh bind
+    # 2. Performance modes and fan: handled by the rpc-power-profiles Magisk module for now.
+    setprop sys.gammaos.rpclassic 1
+
+# 3. Controller tiles. The Android 14 QS tiles (ABXY, D-pad/analog, stick invert, analog
+#    sensitivity) write persist.gammaos.gamepad.* for the system GammaPad daemon, which is
+#    not running on the RPC (persist.gammaos.gamepad.enable is unset). The v1.0.0 vendor
+#    gammapad (/vendor/bin/gammapad --rpclassic) still listens to the older properties
+#    through init.joypad_control.rc, so mirror the new ones onto them.
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.abxy_swap=1
+    setprop persist.gammaos.abxyswap on
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.abxy_swap=0
+    setprop persist.gammaos.abxyswap off
+
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.analog_to_dpad=1
+    setprop persist.gammaos.dpadanalogswap on
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.analog_to_dpad=0
+    setprop persist.gammaos.dpadanalogswap off
+
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.invert_left=1
+    setprop persist.gammaos.leftstickinvert on
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.invert_left=0
+    setprop persist.gammaos.leftstickinvert off
+
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.invert_right=1
+    setprop persist.gammaos.rightstickinvert on
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.invert_right=0
+    setprop persist.gammaos.rightstickinvert off
+
+# Both sides use -3 .. 3 (0 = off).
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.global_sensitivity=*
+    setprop persist.gammaos.analogsensitivity ${persist.gammaos.gamepad.global_sensitivity}
+
+# 4. Vendor rc bug: persist.gammaos.analogdeadzone=0 starts gammapad_analogdeadzone_0, a
+#    service that does not exist (the defined one is gammapad_analogdeadzone_off), so the
+#    deadzone could never be set back to 0.
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.analogdeadzone=0
+    if_file /data/GammaPad write /data/GammaPad/DEADZONE 0

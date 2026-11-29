@@ -1,0 +1,6 @@
+magisk/dist/
+*.img
+*.zip
+*.7z*
+backups/
+measurements/

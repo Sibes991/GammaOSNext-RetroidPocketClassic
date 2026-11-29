@@ -1,0 +1,48 @@
+# rpc-lite-debloat.txt - proposed removals for an emulation-focused GammaOS Next Lite (A14) fork
+# on the Retroid Pocket Classic.  Format:  module (package) | how | reason | risk
+#
+# HONEST SCOPE: an app that never starts costs ~0 RAM. Removing these saves system-image size
+# (1.4.2 Lite already needed system_a resized 3.25 -> 3.73 GB, GammaOSNext issue #420), first-boot
+# dexopt time and a few background jobs/receivers. It will NOT raise emulator or Wine FPS.
+# Verify every package name first:   adb shell pm list packages -s -f
+# Check what is actually resident:     adb shell ps -A -o RSS,NAME | sort -rn | head -40
+# Runtime alternative (reversible, survives reboots): adb shell pm disable-user --user 0 <pkg>
+#   undo: adb shell pm enable <pkg>
+# Build-time: PRODUCT_REMOVE_PACKAGES (the GAMMAOS_LEAN=true block in fork-memory.patch).
+
+## Remove (build-time, GAMMAOS_LEAN=true)
+Updater (org.lineageos.updater, shown as "GammaOS Update") | remove | points at https://ota.gammaos.sh/api/v1/{device}/{variant}; on a self-built fork an official OTA would replace the fork; schedules update checks | low: no in-OS OTA, flash system from fastbootd instead
+Aperture (org.lineageos.aperture) | remove | camera app; RPC has no camera (Camera2 already removed in base.mk) | none
+Seedvault (com.stevesoltys.seedvault) | remove | backup transport with periodic jobs | low: no Android backup (copy saves/ROM folders instead)
+Etar (org.lineageos.etar) | remove | calendar UI; phh-on-boot.sh already disables com.android.providers.calendar | none
+Eleven (org.lineageos.eleven) | remove | music player; GammaOS nano has its own | none
+Recorder (org.lineageos.recorder) | remove | sound/screen recorder | none
+Glimpse (org.lineageos.glimpse) | remove | gallery; MiXplorer and DocumentsUI cover picking images | low
+ExactCalculator (com.android.calculator2) | remove | calculator | none
+QuickAccessWallet (com.android.systemui.plugin.globalactions.wallet) | remove | tap-to-pay wallet; no NFC | none
+NfcNci (com.android.nfc) | remove | RPC has no NFC hardware; NfcNci is a persistent app, so check whether com.android.nfc is resident | low
+
+## Remove after checking (measure or decide first)
+Jelly (org.lineageos.jelly) | remove if GammaBrowser or Firefox is kept | three browsers ship: Jelly (Lineage common.mk), GammaBrowser (lineage_arm64_bvN.mk), Firefox (gammaos/apps.list) | none
+Firefox (org.mozilla.firefox_beta, /system/etc/fenix-162.0b2.multi.android-arm64-v8a.apk) | drop its line in gammaos/apps.list and the copy rule in base.mk | large APK in the system image, installed as a user app at first boot | none (Aurora Store can install a browser)
+Profiles (Lineage Profiles, verify package name) | remove | Lineage system profiles | low
+Backgrounds (Lineage wallpaper picker, verify package name) | remove | GammaOS sets its own wallpapers | none
+vr_hwc (base.mk PRODUCT_PACKAGES) | remove if `ps -A | grep vr_hwc` shows it running | VR composer, unused | low
+Aurora Store tar payload, roms.tar.zst | keep unless image size is a problem | first-boot payloads only | none
+
+## Keep (removing these breaks things or saves nothing)
+TrebuchetQuickStep (recents provider and fallback home), LatinIME (text entry for GameHub/GameNative/Steam logins),
+LineageParts + LineageSettingsProvider (Settings back-end), LineageSetupWizard (rebranded GammaOS setup),
+SimpleDeviceConfig/SimpleSettingsConfig, gammapad/gammapad_restore, GammaToast, GammaDisplayLoading, DrasticSf,
+ShaderControl, GammaEQ, GammaScreenMapper, gammaos-net, gammaos-ota, Aurora Store (the only store on Lite),
+Magisk payloads, MiXplorer, Daijisho, RetroArch, the emulator APKs in apps.list, binaries (bash, curl, htop, nano,
+vim, rsync, ssh, tinymix, tinyplay: no RAM unless run).
+
+## Already disabled at runtime by GammaOS (phh-on-boot.sh, once per data wipe)
+com.android.rkpdapp, com.android.devicelockcontroller, com.android.messaging, com.android.providers.calendar,
+com.android.phone
+
+## Already removed at build time by GammaOS (base.mk)
+TeleService, CarrierConfig, MmsService, CellBroadcastReceiver, Iwlan, ImsService, EuiccSupport, Dialer, Messaging,
+Stk, CarrierDefaultApp, ImsServiceEntitlement, Camera2, DeskClock, PrintSpooler, ManagedProvisioning,
+StatementService, rkpdapp, OnDevicePersonalization, DeviceLockController, HealthConnectController, AudioFX

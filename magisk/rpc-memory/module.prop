@@ -1,0 +1,6 @@
+id=rpc-memory
+name=RP Classic memory and process defaults
+version=v0.1
+versionCode=1
+author=gammaos-rpc-fork
+description=Default: Android stops killing app child processes (helps Wine in GameNative and GameHub). Opt-in in config.sh: cached-app cap, lmkd kill-heaviest, zram lz4 and page-cluster, microSD read-ahead. Removing the module reverts everything. Log: /data/local/tmp/rpc-memory.log

@@ -1,0 +1,132 @@
+diff -ruN a/device/phh/treble/base.mk b/device/phh/treble/base.mk
+--- a/device/phh/treble/base.mk
++++ b/device/phh/treble/base.mk
+@@ -359,6 +359,23 @@
+ # ===== Low-RAM: exclude AudioFX (persistent service, ~13 MB) =====
+ TARGET_EXCLUDES_AUDIOFX := true
+ 
++# ===== GammaOS fork (RPC, emulation-focused): optional lean set, GAMMAOS_LEAN=true =====
++# Apps with no use on a handheld without camera/NFC/phone. Updater is GammaOS's OTA client
++# (ota.gammaos.sh): on a self-built fork an official OTA would replace the fork's system image.
++ifeq ($(GAMMAOS_LEAN),true)
++PRODUCT_REMOVE_PACKAGES += \
++    Aperture \
++    Eleven \
++    Etar \
++    Recorder \
++    Seedvault \
++    Glimpse \
++    ExactCalculator \
++    QuickAccessWallet \
++    NfcNci \
++    Updater
++endif
++
+ # ===== Low-RAM: remove unnecessary system apps =====
+ PRODUCT_REMOVE_PACKAGES += \
+     DeskClock \
+@@ -385,4 +402,8 @@
+ # empty the host dex2oat emits boot.art with concurrent-copying=true, which
+ # matches the read-barrier runtime that all of our currently supported
+ # devices end up using.
++ifeq ($(GAMMAOS_BOOT_GC),uffd)
++PRODUCT_ENABLE_UFFD_GC := true
++else
+ PRODUCT_ENABLE_UFFD_GC := false
++endif
+diff -ruN a/device/phh/treble/gammaos-art.mk b/device/phh/treble/gammaos-art.mk
+--- a/device/phh/treble/gammaos-art.mk
++++ b/device/phh/treble/gammaos-art.mk
+@@ -6,6 +6,10 @@
+ # the app runs). On a 1 GB handheld that is the black screen on every launch of a large
+ # app: Mupen64Plus AE's 76 MB odex plus 27 MB vdex were read twice (main and emulation
+ # process) while the kernel was already thrashing. Pages fault in on demand instead.
++# GammaOS fork: GAMMAOS_HIGH_RAM=true (6 GB RPC) keeps the platform default (100 MB each,
++# build/make/target/product/runtime_libart.mk), which prefetches odex/vdex sequentially.
++ifneq ($(GAMMAOS_HIGH_RAM),true)
+ PRODUCT_PRODUCT_PROPERTIES += \
+     dalvik.vm.madvise.vdexfile.size=0 \
+     dalvik.vm.madvise.odexfile.size=0
++endif
+diff -ruN a/device/phh/treble/lineage_arm64_bvN.mk b/device/phh/treble/lineage_arm64_bvN.mk
+--- a/device/phh/treble/lineage_arm64_bvN.mk
++++ b/device/phh/treble/lineage_arm64_bvN.mk
+@@ -37,4 +37,13 @@
+ # zygote-side regeneration via dex2oat on every cold boot (16 to 20 seconds
+ # wasted). Setting this here on the top-level product makefile ensures the
+ # value wins the inherit-product resolution chain.
++#
++# GammaOS fork: GAMMAOS_BOOT_GC=uffd builds a CMC boot image for userfaultfd-capable kernels
++# (5.10 GKI on the Retroid Pocket Classic). Use it only once the device log shows
++# "Userfaultfd GC check failed (build_enable_uffd_gc: false, is_at_most_u: true,
++# kernel_supports_uffd: true)" with the default image.
++ifeq ($(GAMMAOS_BOOT_GC),uffd)
++PRODUCT_ENABLE_UFFD_GC := true
++else
+ PRODUCT_ENABLE_UFFD_GC := false
++endif
+diff -ruN a/device/phh/treble/phh-on-boot.sh b/device/phh/treble/phh-on-boot.sh
+--- a/device/phh/treble/phh-on-boot.sh
++++ b/device/phh/treble/phh-on-boot.sh
+@@ -76,6 +76,14 @@
+     touch /data/local/tmp/.gammaos_debloated
+ fi
+ 
++# GammaOS fork: keep the phantom process killer off (Wine/Box64 child processes). Settings.Global
++# wins over the Developer-options toggle, which only writes persist.sys.fflag.override.*.
++# Re-asserted every boot so a system-only upgrade over old data gets it too, unless the user
++# opted back in with persist.gammaos.phantom_killer=1.
++if [ "$(getprop persist.gammaos.phantom_killer)" != "1" ]; then
++    settings put global settings_enable_monitor_phantom_procs false 2>/dev/null
++fi
++
+ # GammaOS: Aggressively compact all processes starting immediately.
+ # Loop for 60 seconds to catch processes as they spawn during boot.
+ # Full compaction (madvise PAGEOUT) pushes cold pages to ZRAM.
+@@ -98,8 +106,14 @@
+     done
+ }
+ 
+-end=$(($(date +%s) + 60))
+-while [ "$(date +%s)" -lt "$end" ]; do
+-    compact_all
+-    sleep 10
+-done
++# GammaOS fork: the boot-time compaction only pays off on 1-2 GB devices. On a 6 GB device it
++# pushes system_server/SystemUI pages into zram shortly before they are needed again, which
++# shows up as swap-in refaults when the first game is launched.
++mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
++if [ -n "$mem_kb" ] && [ "$mem_kb" -le 2097152 ]; then
++    end=$(($(date +%s) + 60))
++    while [ "$(date +%s)" -lt "$end" ]; do
++        compact_all
++        sleep 10
++    done
++fi
+diff -ruN a/frameworks/base/core/java/android/util/FeatureFlagUtils.java b/frameworks/base/core/java/android/util/FeatureFlagUtils.java
+--- a/frameworks/base/core/java/android/util/FeatureFlagUtils.java
++++ b/frameworks/base/core/java/android/util/FeatureFlagUtils.java
+@@ -225,7 +225,9 @@
+         DEFAULT_FLAGS.put("settings_search_always_expand", "true");
+         DEFAULT_FLAGS.put(SETTINGS_APP_LOCALE_OPT_IN_ENABLED, "true");
+         DEFAULT_FLAGS.put(SETTINGS_VOLUME_PANEL_IN_SYSTEMUI, "false");
+-        DEFAULT_FLAGS.put(SETTINGS_ENABLE_MONITOR_PHANTOM_PROCS, "true");
++        // GammaOS fork: Wine/Box64 (GameNative, GameHub, Winlator) and Termux spawn many child
++        // processes; do not trim them past 32 or kill them for background CPU use by default.
++        DEFAULT_FLAGS.put(SETTINGS_ENABLE_MONITOR_PHANTOM_PROCS, "false");
+         DEFAULT_FLAGS.put(SETTINGS_APP_ALLOW_DARK_THEME_ACTIVATION_AT_BEDTIME, "true");
+         DEFAULT_FLAGS.put(SETTINGS_NEED_CONNECTED_BLE_DEVICE_FOR_BROADCAST, "true");
+         DEFAULT_FLAGS.put(SETTINGS_NEW_KEYBOARD_UI, "true");
+diff -ruN a/gammaos/build-image.sh b/gammaos/build-image.sh
+--- a/gammaos/build-image.sh
++++ b/gammaos/build-image.sh
+@@ -54,6 +54,9 @@
+ # device/phh/treble/lineage_tv_arm64_bvN.mk); every product compiles its own boot image.
+ VARIANT="$PRODUCT"
+ [ "$PRODUCT" = tv_arm64_bvN ] && VARIANT="$PRODUCT ${GAMMAOS_BOOT_GC:-uffd}"
++# GammaOS fork: the Lite/Full products honour GAMMAOS_BOOT_GC=uffd too (default cc), so
++# switching it also forces the boot image to be compiled again.
++[ "$PRODUCT" != tv_arm64_bvN ] && VARIANT="$PRODUCT ${GAMMAOS_BOOT_GC:-cc}"
+ VARIANT_FILE=out/.gammaos-boot-image-variant
+ if [ "$(cat "$VARIANT_FILE" 2>/dev/null)" != "$VARIANT" ]; then
+     echo "build-image.sh: the last image here was not \"$VARIANT\", the boot image is compiled again"
