@@ -51,6 +51,16 @@ function Test-DevicePath([string]$Path) {
     return ($r.StdOut.Trim() -eq $Path)
 }
 
+function Assert-DeviceOnline([string]$Where) {
+    # A device that drops off USB makes every later Test-DevicePath false, which would skip the
+    # remaining folders without a word. Stop instead, so a partial backup never looks complete.
+    $st = @(Get-RpcAdbDevices -Adb $adb | Where-Object { $_.Serial -eq $s })
+    if ($st.Count -ne 1 -or $st[0].State -ne 'device') {
+        Write-RpcLog $log ('DEVICE DISCONNECTED ' + $Where + '. The backup is INCOMPLETE. Reconnect (keep the screen on, use a direct USB port) and re-run with the same -OutDir.') 'Red'
+        exit 3
+    }
+}
+
 function Copy-FromDevice([string]$Remote, [string]$LocalParent) {
     New-Item -ItemType Directory -Force -Path $LocalParent | Out-Null
     Write-RpcLog $log ('adb pull ' + $Remote)
@@ -84,12 +94,14 @@ if (-not $SkipUserFiles) {
     }
     $paths += $ExtraSdcardPaths
     foreach ($p in ($paths | Select-Object -Unique)) {
+        Assert-DeviceOnline ('before ' + $p)
         if (Test-DevicePath $p) {
             $rel = $p.Substring('/sdcard/'.Length)
             $parentRel = Split-Path -Path ($rel -replace '/', '\') -Parent
             $parent = $userDir
             if ($parentRel) { $parent = Join-Path $userDir $parentRel }
             Copy-FromDevice -Remote $p -LocalParent $parent
+            Assert-DeviceOnline ('while copying ' + $p)
             Add-Content -LiteralPath $manifest -Value ('userfiles,' + $rel + ',' + $p + ',,') -Encoding UTF8
         }
     }

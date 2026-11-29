@@ -1,0 +1,115 @@
+# GammaOS fork: Retroid Pocket Classic fixes for running the Android 14 system image over
+# the Android 12 (VNDK 32) vendor that GammaOS Next v1.0.0 flashed (vendor_custom.img).
+# Installed as /system/etc/init/init.gammaos-rpclassic.rc (see rpclassic.mk).
+#
+# Every action is gated on the RPC's vendor identity: board platform "parrot" with vendor
+# manufacturer "Moorechip". No other GammaOS vendor has both (the RP Duo is "sun", the
+# Duo Lite "trinket"), so this file does nothing on the other devices the GSI boots on.
+#
+# Stock init builtins only. GammaOS 1.4.4 has no if_file builtin (it is newer): init logs
+# "Invalid keyword" for such a line and drops it, which silently disabled the shutdown fix.
+# rpclassic.mk installs this file under an init*.rc name because PRODUCT_COPY_FILES runs
+# host_init_verifier only on those names, so a bad line now fails the build instead.
+# No guard is needed: mount and write treat a missing path (ENOENT) as success and log
+# nothing at the default log level (ErrorIgnoreEnoent in system/core/init/builtins.cpp).
+#
+# Mounts are done in post-fs: / is MS_SHARED|MS_REC (init/mount_namespace.cpp), so they
+# propagate to the default mount namespace, as phh's usb_audio_policy bind mount in
+# device/phh/treble/vndk.rc does for the Lite and Full products (device/gammaos/gammaos.rc
+# has the same line, but only the TV product installs it). Neither the replacements nor
+# the vendor partition need to change for this to work, and it does not depend on Magisk.
+# If the Magisk modules rpc-shutdown-fix or rpc-power-profiles are also installed,
+# Magisk's mounts sit on top (and gammaos-rpc-profile.sh then leaves the clocks to the
+# module).
+#
+# Every replacement script is labeled phhsu_exec (sepolicy/file_contexts). A bind mount
+# shares the inode, so that is the label init sees at the vendor path: the vendor
+# services that exec them transition to phhsu_daemon (permissive, coredomain) instead of
+# running in init's own domain, which init only allows while SELinux is permissive.
+
+on post-fs && property:ro.board.platform=parrot && property:ro.product.vendor.manufacturer=Moorechip
+    # 1. Shutdown/reboot hang. The vendor "on shutdown" hook execs this script, and the
+    #    v1.0.0 one polls sys.powerctl, which LineageOS 21 init never stores. On a vendor
+    #    without the script the mount fails with ENOENT, which init ignores.
+    mount none /system/bin/gammaos-rpc-shutdown-hook.sh /vendor/bin/instant_shutdown_service.sh bind
+    # 2. Performance modes and fan (formerly the rpc-power-profiles Magisk module). The
+    #    v1.0.0 setclock scripts pin clocks (power-save pins the A55s at 499 MHz) and are
+    #    run by the vendor init.gammaos_power.rc, by gammaos-nano (screen off/on, after
+    #    boot) and by drastic-nano (ctl.start setclock_<mode>). All three become the
+    #    profile script, which then only asks gammaos_rpc_power (section 5) to apply the
+    #    mode: one writer. setfan_auto.sh becomes the fan curve; the vendor
+    #    init.gammaos_fan.rc keeps starting and stopping it.
+    mount none /system/bin/gammaos-rpc-profile.sh /vendor/bin/setclock_max.sh bind
+    mount none /system/bin/gammaos-rpc-profile.sh /vendor/bin/setclock_stock.sh bind
+    mount none /system/bin/gammaos-rpc-profile.sh /vendor/bin/setclock_powersave.sh bind
+    mount none /system/bin/gammaos-rpc-fan-auto.sh /vendor/bin/setfan_auto.sh bind
+    setprop sys.gammaos.rpclassic 1
+
+# 3. Controller tiles. The Android 14 QS tiles (ABXY, D-pad/analog, stick invert, analog
+#    sensitivity) write persist.gammaos.gamepad.* for the system GammaPad daemon, which is
+#    not running on the RPC (persist.gammaos.gamepad.enable is unset). The v1.0.0 vendor
+#    gammapad (/vendor/bin/gammapad --rpclassic) still listens to the older properties
+#    through init.joypad_control.rc, so mirror the new ones onto them.
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.abxy_swap=1
+    setprop persist.gammaos.abxyswap on
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.abxy_swap=0
+    setprop persist.gammaos.abxyswap off
+
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.analog_to_dpad=1
+    setprop persist.gammaos.dpadanalogswap on
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.analog_to_dpad=0
+    setprop persist.gammaos.dpadanalogswap off
+
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.invert_left=1
+    setprop persist.gammaos.leftstickinvert on
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.invert_left=0
+    setprop persist.gammaos.leftstickinvert off
+
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.invert_right=1
+    setprop persist.gammaos.rightstickinvert on
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.invert_right=0
+    setprop persist.gammaos.rightstickinvert off
+
+# Both sides use -3 .. 3 (0 = off).
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.gamepad.global_sensitivity=*
+    setprop persist.gammaos.analogsensitivity ${persist.gammaos.gamepad.global_sensitivity}
+
+# 4. Vendor rc bug: persist.gammaos.analogdeadzone=0 starts gammapad_analogdeadzone_0, a
+#    service that does not exist (the defined one is gammapad_analogdeadzone_off), so the
+#    deadzone could never be set back to 0. Without /data/GammaPad the write fails with
+#    ENOENT, which init ignores.
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.analogdeadzone=0
+    write /data/GammaPad/DEADZONE 0
+
+# 5. Power profiles: the only writer of CPU/GPU clock limits (replaces the Magisk
+#    module's service.sh polling loop). Event-driven: it applies the wanted mode, keeps it
+#    for 30 s against rewrites, follows property changes while it runs, then exits. init
+#    runs one instance at most, and a start while it runs is a no-op that the running
+#    instance covers by re-reading the properties every 2 s.
+#    seclabel matches the file label; either one alone gives phhsu_daemon.
+service gammaos_rpc_power /system/bin/gammaos-rpc-profile.sh
+    user root
+    group root system
+    seclabel u:r:phhsu_daemon:s0
+    oneshot
+    disabled
+
+# Mode picked (QS tile, nano, drastic-nano per-game mode), also when persist props load.
+on property:sys.gammaos.rpclassic=1 && property:persist.gammaos.performance_mode=*
+    start gammaos_rpc_power
+
+# Screen off: screen-off caps. Screen on: back to the mode.
+on property:sys.gammaos.rpclassic=1 && property:sys.screen.state=*
+    start gammaos_rpc_power
+
+# The setclock_*.sh entry points (vendor rc, gammaos-nano, drastic-nano) and manual runs.
+on property:sys.gammaos.rpclassic=1 && property:sys.gammaos.rpc.kick=*
+    start gammaos_rpc_power
+
+# After boot: the vendor post_boot script (qcom-post-boot, started at sys.boot_completed)
+# resets governors and min freqs, so re-apply once it is done (vendor.post_boot.parsed=1)
+# plus 30 s. restart, not start, so an instance that is just exiting cannot swallow this
+# one-time event; a running instance is simply replaced.
+on property:sys.gammaos.rpclassic=1 && property:sys.boot_completed=1
+    setprop sys.gammaos.rpc.late 1
+    restart gammaos_rpc_power

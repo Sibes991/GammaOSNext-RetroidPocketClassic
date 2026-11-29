@@ -1,0 +1,24 @@
+--- a/gammaos/setup.sh
++++ b/gammaos/setup.sh
+@@ -535,9 +535,19 @@
+ mkdir -p /data/setupcompleted
+ 
+ # If the vendor's own setup script exists, run it now
++# GammaOS fork: except on the Retroid Pocket Classic's GammaOS v1.0.0 vendor (platform parrot,
++# vendor manufacturer Moorechip). That script predates this image: it replaces the Quick
++# Settings tile list with the Android 13 one and untars an older Daijisho profile over the one
++# post_daijisho installed above. Keep this image's own defaults instead.
++rpc_v1_vendor=0
++[ "$(getprop ro.board.platform)" = parrot ] && [ "$(getprop ro.product.vendor.manufacturer)" = Moorechip ] && rpc_v1_vendor=1
+ if [ -f /vendor/bin/setup.sh ]; then
+-    step "Executing vendor-specific setup script..."
+-    /vendor/bin/setup.sh
++    if [ "$rpc_v1_vendor" = 1 ]; then
++        step "Skipping the Retroid Pocket Classic v1.0.0 vendor setup script."
++    else
++        step "Executing vendor-specific setup script..."
++        /vendor/bin/setup.sh
++    fi
+ fi
+ 
+ step "All settings have been applied successfully."

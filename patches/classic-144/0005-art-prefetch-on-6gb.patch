@@ -1,0 +1,32 @@
+GammaOS fork 0005: keep ART's odex/vdex read-ahead on the 6 GB device
+
+Target: GammaOS Next 1.4.4, GammaOSNextDistribution-14 at
+592b6f2a1c675cc9a22454a7422a9cd2aa7d0c83. base.mk is shared by the non-TV products
+(lineage_arm64_bvN Lite and lineage_arm64_bgN Full); the TV product does not include it.
+Apply from the source tree root:  patch -p1 < 0005-art-prefetch-on-6gb.patch
+
+1.4.4 sets dalvik.vm.madvise.vdexfile.size=0 and dalvik.vm.madvise.odexfile.size=0 for every
+product in base.mk. With this patch they are only set when building with GAMMAOS_LOW_RAM=true,
+so the fork gets the platform default of 104857600 bytes each from runtime_libart.mk.
+AndroidRuntime reads these properties when the zygote starts its VM, so they cannot be
+switched at runtime from a boot script.
+Check on the device:  adb shell getprop dalvik.vm.madvise.vdexfile.size   (104857600)
+
+--- a/device/phh/treble/base.mk
++++ b/device/phh/treble/base.mk
+@@ -284,9 +284,15 @@
+ # the app runs). On a 1 GB handheld that is the black screen on every launch of a large
+ # app: Mupen64Plus AE's 76 MB odex plus 27 MB vdex were read twice (main and emulation
+ # process) while the kernel was already thrashing. Pages fault in on demand instead.
++# GammaOS fork: the 6 GB Retroid Pocket Classic keeps the platform default instead
++# (build/make/target/product/runtime_libart.mk: 104857600 bytes each), so an app's odex
++# and vdex are read ahead at launch instead of faulted in page by page. Build with
++# GAMMAOS_LOW_RAM=true to set both limits to 0 again for a 1 to 2 GB device.
++ifeq ($(GAMMAOS_LOW_RAM),true)
+ PRODUCT_PRODUCT_PROPERTIES += \
+     dalvik.vm.madvise.vdexfile.size=0 \
+     dalvik.vm.madvise.odexfile.size=0
++endif
+ 
+ # Hide display cutout
+ PRODUCT_PRODUCT_PROPERTIES += \

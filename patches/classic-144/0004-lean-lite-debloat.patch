@@ -1,0 +1,83 @@
+GammaOS fork 0004: lean Lite build (GAMMAOS_LEAN, on unless GAMMAOS_LEAN=false)
+
+Target: GammaOS Next 1.4.4, GammaOSNextDistribution-14 at
+592b6f2a1c675cc9a22454a7422a9cd2aa7d0c83, Lite product lineage_arm64_bvN only.
+Apply from the source tree root:  patch -p1 < 0004-lean-lite-debloat.patch
+
+Adds gammaos-lean-overrides, an uninstallable ETC module whose LOCAL_OVERRIDES_MODULES are
+Updater, Aperture, Eleven, Etar, Recorder, Seedvault, Glimpse, ExactCalculator,
+QuickAccessWallet, NfcNci, Stk and messaging, and lists it in the Lite product's
+PRODUCT_PACKAGES. build/make/core/main.mk (module-overrides, product-installed-modules)
+filters overridden modules, and the modules only they require, out of the image.
+PRODUCT_REMOVE_PACKAGES and PRODUCT_PACKAGES_REMOVE are not read by build/make or
+vendor/lineage/build at this version, so base.mk's own removal lists do nothing; Stk and
+messaging are still added by vendor/lineage/config/telephony.mk (phh-on-boot.sh disables
+com.android.messaging at runtime for that reason).
+Kept: init.lineage-updater.rc (it creates /data/gammaos_ota, used by gammaos-ota and nano).
+Not blocked: nano's own System Update > Update via Internet (NanoOtaCheck.cpp), which uses
+the same ota.gammaos.sh server; it only runs when the user starts it from nano.
+Check after a build (no output expected):
+  find out/target/product/tdgsi_arm64_ab/system -name '*.apk' | grep -E
+  '/(Updater|Aperture|Eleven|Etar|Recorder|Seedvault|Glimpse|ExactCalculator|QuickAccessWallet|NfcNci|Stk|messaging)/'
+Check on the device (no output expected):  adb shell pm list packages -f -s | grep -E
+  '/(Updater|Aperture|Eleven|Etar|Recorder|Seedvault|Glimpse|ExactCalculator|QuickAccessWallet|NfcNci|Stk|messaging)/'
+
+--- a/device/phh/treble/lineage_arm64_bvN.mk
++++ b/device/phh/treble/lineage_arm64_bvN.mk
+@@ -29,6 +29,20 @@
+ PRODUCT_SYSTEM_DEFAULT_PROPERTIES += \
+     persist.gammaos.secondary_home=com.gammaos.secondaryhome/com.gammaos.secondaryhome.SecondaryHomeActivity
+ 
++# GammaOS fork (Retroid Pocket Classic, emulation handheld): lean Lite set, on by default.
++# Leaves out Aperture, Glimpse, Eleven, Etar, Recorder, ExactCalculator, Seedvault,
++# QuickAccessWallet and NfcNci (no camera, NFC or tap-to-pay here), Stk and messaging
++# (vendor/lineage/config/telephony.mk still adds them to this Wi-Fi-only build) and Updater,
++# the "GammaOS Update" app that checks ota.gammaos.sh. GAMMAOS_LEAN=false keeps them all.
++# PRODUCT_REMOVE_PACKAGES (base.mk) is not read anywhere in build/make at this version, and a
++# filter-out here cannot reach the lists inherited from vendor/lineage/config. The list is
++# therefore the gammaos-lean-overrides module in device/phh/treble/overrides/Android.mk:
++# build/make/core/main.mk drops every module that an installed module overrides.
++ifneq ($(GAMMAOS_LEAN),false)
++PRODUCT_PACKAGES += \
++    gammaos-lean-overrides
++endif
++
+ # Force CC with read barriers (concurrent-copying=true). Our GSI does not bundle
+ # a kernel, so without this the AOSP build probe falls back to "<unknown-kernel>"
+ # -> uffd CMC, which makes the host dex2oat emit boot.art with
+--- a/device/phh/treble/overrides/Android.mk
++++ b/device/phh/treble/overrides/Android.mk
+@@ -73,3 +73,33 @@
+ LOCAL_SRC_FILES := nothing.txt
+ LOCAL_UNINSTALLABLE_MODULE := true
+ include $(BUILD_PREBUILT)
++
++# GammaOS fork: lean Lite set for an emulation handheld (Retroid Pocket Classic: no camera,
++# NFC, telephony or tap-to-pay). lineage_arm64_bvN.mk lists this module in PRODUCT_PACKAGES
++# unless GAMMAOS_LEAN=false. It installs nothing; build/make/core/main.mk
++# (product-installed-modules) leaves every module named here out of the image, wherever it
++# was added (vendor/lineage/config/*.mk, base_system.mk, base.mk), together with the modules
++# only they require. Other products do not list it and are unchanged. Stk and messaging are
++# on the PRODUCT_REMOVE_PACKAGES lists in base.mk, which nothing reads at this version.
++include $(CLEAR_VARS)
++LOCAL_MODULE := gammaos-lean-overrides
++LOCAL_OVERRIDES_MODULES := \
++	Updater \
++	Aperture \
++	Eleven \
++	Etar \
++	Recorder \
++	Seedvault \
++	Glimpse \
++	ExactCalculator \
++	QuickAccessWallet \
++	NfcNci \
++	Stk \
++	messaging
++
++LOCAL_MODULE_TAGS := optional
++LOCAL_MODULE_CLASS := ETC
++LOCAL_MODULE_PATH := $(TARGET_OUT_ETC)
++LOCAL_SRC_FILES := nothing.txt
++LOCAL_UNINSTALLABLE_MODULE := true
++include $(BUILD_PREBUILT)

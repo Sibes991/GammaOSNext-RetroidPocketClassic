@@ -1,0 +1,41 @@
+GammaOS fork 0003: boot-time compaction only on devices with 2 GB of RAM or less
+
+Target: GammaOS Next 1.4.4, GammaOSNextDistribution-14 at
+592b6f2a1c675cc9a22454a7422a9cd2aa7d0c83, Lite product lineage_arm64_bvN.
+Apply from the source tree root:  patch -p1 < 0003-boot-compaction-only-on-small-ram.patch
+
+phh-on-boot.sh runs "am compact" on system_server and eight app processes every 10 s for
+60 s after boot. This keeps that loop for MemTotal <= 2097152 kB (and when MemTotal cannot be
+read) and skips it on larger devices such as the 6 GB Retroid Pocket Classic. The MemTotal
+read is a plain sh "while read" loop, so it needs no awk.
+Independent of 0002; with 0002 applied first, this hunk lands 12 lines lower.
+
+--- a/device/phh/treble/phh-on-boot.sh
++++ b/device/phh/treble/phh-on-boot.sh
+@@ -98,8 +98,21 @@
+     done
+ }
+ 
+-end=$(($(date +%s) + 60))
+-while [ "$(date +%s)" -lt "$end" ]; do
+-    compact_all
+-    sleep 10
+-done
++# GammaOS fork: run the boot-time compaction only with 2 GB of RAM or less
++# (MemTotal <= 2097152 kB; it still runs if MemTotal cannot be read). With RAM to spare,
++# the loop spends a minute of CPU after boot paging system_server, SystemUI and launcher
++# memory out to zram, which has to be faulted back in as soon as those processes run.
++mem_kb=
++while read -r key val _; do
++    if [ "$key" = "MemTotal:" ]; then
++        mem_kb=$val
++        break
++    fi
++done < /proc/meminfo
++if [ "${mem_kb:-0}" -le 2097152 ]; then
++    end=$(($(date +%s) + 60))
++    while [ "$(date +%s)" -lt "$end" ]; do
++        compact_all
++        sleep 10
++    done
++fi

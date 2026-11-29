@@ -4,3 +4,5 @@ magisk/dist/
 *.7z*
 backups/
 measurements/
+# Per-run logs written next to the install scripts.
+tools/rpc-install/rpc-*.log

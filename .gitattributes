@@ -11,3 +11,5 @@
 *.ps1    text eol=crlf
 update-binary text eol=lf
 updater-script text eol=lf
+# SELinux policy files (no extension) are read on Linux at build time.
+file_contexts text eol=lf

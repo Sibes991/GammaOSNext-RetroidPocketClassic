@@ -1,0 +1,49 @@
+GammaOS fork 0002: phantom process killer off by default
+
+Target: GammaOS Next 1.4.4, GammaOSNextDistribution-14 at
+592b6f2a1c675cc9a22454a7422a9cd2aa7d0c83, Lite product lineage_arm64_bvN.
+Apply from the source tree root:  patch -p1 < 0002-phantom-killer-off-by-default.patch
+
+FeatureFlagUtils: settings_enable_monitor_phantom_procs defaults to "false" instead of "true".
+phh-on-boot.sh (vndk.rc starts it as root on sys.boot_completed=1): writes Settings.Global
+settings_enable_monitor_phantom_procs=false on every boot, or deletes that entry when
+persist.gammaos.phantom_killer=1 so Developer options decide again.
+ActivityManager reads the flag on every check, so the boot-time write takes effect at once.
+Independent of 0003, 0004 and 0005 (0003 touches the same script further down).
+
+--- a/frameworks/base/core/java/android/util/FeatureFlagUtils.java
++++ b/frameworks/base/core/java/android/util/FeatureFlagUtils.java
+@@ -225,7 +225,11 @@
+         DEFAULT_FLAGS.put("settings_search_always_expand", "true");
+         DEFAULT_FLAGS.put(SETTINGS_APP_LOCALE_OPT_IN_ENABLED, "true");
+         DEFAULT_FLAGS.put(SETTINGS_VOLUME_PANEL_IN_SYSTEMUI, "false");
+-        DEFAULT_FLAGS.put(SETTINGS_ENABLE_MONITOR_PHANTOM_PROCS, "true");
++        // GammaOS fork: off by default. Wine/Box64 (Winlator, GameNative, GameHub) and Termux
++        // run many child processes. With the monitor on, ActivityManager kills phantom
++        // processes past max_phantom_processes (32), and kills them for CPU use while their
++        // app is in the background.
++        DEFAULT_FLAGS.put(SETTINGS_ENABLE_MONITOR_PHANTOM_PROCS, "false");
+         DEFAULT_FLAGS.put(SETTINGS_APP_ALLOW_DARK_THEME_ACTIVATION_AT_BEDTIME, "true");
+         DEFAULT_FLAGS.put(SETTINGS_NEED_CONNECTED_BLE_DEVICE_FOR_BROADCAST, "true");
+         DEFAULT_FLAGS.put(SETTINGS_NEW_KEYBOARD_UI, "true");
+--- a/device/phh/treble/phh-on-boot.sh
++++ b/device/phh/treble/phh-on-boot.sh
+@@ -76,6 +76,18 @@
+     touch /data/local/tmp/.gammaos_debloated
+ fi
+ 
++# GammaOS fork: keep the phantom process killer off (Wine/Box64 and Termux child processes).
++# FeatureFlagUtils.isEnabled() reads Settings.Global first, then the
++# persist.sys.fflag.override.* property that Developer options writes, then the built-in
++# default, so this per-boot entry also wins over a stale override left in /data.
++# To give the choice back to Developer options, run (as root)
++# "setprop persist.gammaos.phantom_killer 1" and reboot: the entry is then deleted instead.
++if [ "$(getprop persist.gammaos.phantom_killer)" = "1" ]; then
++    settings delete global settings_enable_monitor_phantom_procs >/dev/null 2>&1
++else
++    settings put global settings_enable_monitor_phantom_procs false >/dev/null 2>&1
++fi
++
+ # GammaOS: Aggressively compact all processes starting immediately.
+ # Loop for 60 seconds to catch processes as they spawn during boot.
+ # Full compaction (madvise PAGEOUT) pushes cold pages to ZRAM.

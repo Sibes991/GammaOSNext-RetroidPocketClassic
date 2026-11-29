@@ -1,0 +1,32 @@
+GammaOS fork (Retroid Pocket Classic): inherit device/gammaos/rpclassic/rpclassic.mk
+
+Applies to GammaOSNextDistribution-14 at 592b6f2a (GammaOS 1.4.4). First copy the fork's
+device/gammaos/rpclassic/ (with its sepolicy/ subdirectory) and
+magisk/rpc-shutdown-fix/system/vendor/bin/instant_shutdown_service.sh into the tree at the
+same relative paths: inherit-product stops the build with "does not exist" when the .mk is
+missing, and a missing PRODUCT_COPY_FILES source fails the copy rule. Then, from the tree
+root:
+    patch -p1 < patches/0007-base-mk-inherit-rpclassic.patch
+
+base.mk is inherited by the Lite product (lineage_arm64_bvN.mk line 3) and by Full.
+The call goes after the GammaOS first-boot PRODUCT_COPY_FILES block, for two reasons:
+  - inherit-product appends its marker to PRODUCT_COPY_FILES, and line 3 of base.mk is
+    "PRODUCT_COPY_FILES :=", which would drop it.
+  - It stays clear of the madvise block (around line 287) and the end of the file, where
+    the memory patches edit base.mk.
+
+--- a/device/phh/treble/base.mk
++++ b/device/phh/treble/base.mk
+@@ -185,6 +185,12 @@
+     device/gammaos/sysconfig/gammaos_apps.xml:system/etc/sysconfig/gammaos_apps.xml \
+     device/gammaos/default-permissions/gammaos_permissions.xml:system/etc/default-permissions/gammaos_permissions.xml
+ 
++# GammaOS fork: Retroid Pocket Classic fixes (shutdown-hook bind mount, controller-tile
++# property bridge, deadzone fix) and the hook's SELinux label. The rc gates itself on
++# ro.board.platform=parrot && ro.product.vendor.manufacturer=Moorechip, so it is inert on
++# every other device. Keep it below the "PRODUCT_COPY_FILES :=" at the top of this file.
++$(call inherit-product, device/gammaos/rpclassic/rpclassic.mk)
++
+ PRODUCT_PACKAGES += \
+     GammaToast \
+     GammaDisplayLoading \

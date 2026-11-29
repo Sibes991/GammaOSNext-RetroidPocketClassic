@@ -1,0 +1,11 @@
+# GammaOS fork (Retroid Pocket Classic): scripts that init.gammaos-rpclassic.rc
+# bind-mounts over v1.0.0 vendor scripts, which vendor init services exec without a
+# seclabel (init.gammaos_power.rc, init.gammaos_fan.rc, the vendor "on shutdown" hook).
+# On the vendor those files are plain vendor_file, for which init has no domain
+# transition. A bind mount shares the inode, so this label is what init sees at the
+# vendor path. phhsu_exec gives init an automatic transition to phhsu_daemon
+# (device/phh/treble/sepolicy/su.te), the same label phh uses for its own init-run
+# scripts (rw-system.sh, phh-on-boot.sh).
+/system/bin/gammaos-rpc-shutdown-hook\.sh    u:object_r:phhsu_exec:s0
+/system/bin/gammaos-rpc-profile\.sh          u:object_r:phhsu_exec:s0
+/system/bin/gammaos-rpc-fan-auto\.sh         u:object_r:phhsu_exec:s0
