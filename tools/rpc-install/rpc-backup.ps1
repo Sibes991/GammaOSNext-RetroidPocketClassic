@@ -192,7 +192,12 @@ Use rpc-flash-system.ps1, which checks the mode, product, slot and image before 
     rpc-flash-system.ps1 -Image partitions\system_<slot>.img -ExpectedProduct <product> -ExpectedSlot <slot>
     (<slot> = the letter preflight showed in ro.boot.slot_suffix.)
     Coming back from Android 14 to Android 13 ALWAYS needs a data wipe afterwards (Android does not
-    downgrade user data): run EraseUserData.bat from the v1.0.0 package, then copy sdcard\ back.
+    downgrade user data). Answer N to the script's reboot prompt, then in the same fastbootd session run
+      fastboot erase userdata
+      fastboot erase metadata
+      fastboot reboot
+    and copy sdcard\ back after setup. Never use fastboot -w, fastboot format or EraseUserData.bat
+    (it runs -w). Details: docs\wipe-and-first-boot.md in the fork repo.
     On Android 14 without the shutdown fix, "adb reboot fastboot" hangs. Instead hold Power 10-15 s
     to force it off, then hold Vol Up + Power for recovery and choose Enter fastboot.
 

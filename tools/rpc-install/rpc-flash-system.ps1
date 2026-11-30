@@ -157,6 +157,8 @@ if ($rc -ne 0) {
 }
 $newSize = Get-RpcFastbootVar -Fastboot $fastboot -Serial $s -Var ('partition-size:' + $target)
 Write-RpcLog $log ('Done. partition-size:' + $target + ' is now ' + $newSize) 'Green'
+Write-Host 'If this flash changes the Android version (13 to 14, or back), answer N and wipe first:' -ForegroundColor Yellow
+Write-Host '  fastboot erase userdata, fastboot erase metadata, then fastboot reboot (docs\wipe-and-first-boot.md).' -ForegroundColor Yellow
 $rb = Read-Host 'Reboot into Android now? First boot takes about 90 s or more; do not interrupt it. (y/N)'
 if ($rb -eq 'y') { & $fastboot -s $s reboot; Write-RpcLog $log 'Reboot sent.' }
 else { Write-RpcLog $log 'Not rebooting. Run "fastboot reboot" when ready.' }

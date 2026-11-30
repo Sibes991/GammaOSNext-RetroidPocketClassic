@@ -84,9 +84,12 @@ Nothing in steps 1–3 changes the device.
    `tools/build/*.sh`). Apply the fork to the source tree first: device files, patches, and the
    `base.mk` hook. Plan for roughly 50 GB of downloads and 350–450 GB on G:. The first build
    takes several hours. Build Lite only; `develop` (1.5.0 beta) has no public Nano.
-5. **Flash system only, then wipe**, from fastbootd. Flash with
-   `rpc-flash-system.ps1 -ExpectedProduct <from probe> -ExpectedSlot <from preflight> -Image <img>`,
-   then run the wipe commands in `docs/wipe-and-first-boot.md`.
+5. **Flash system only, then wipe**, from fastbootd. Probe with `rpc-flash-system.ps1 -ProbeOnly`,
+   then flash with `-ExpectedProduct parrot -ExpectedSlot a -Image <path to the .img>`. Use the product
+   the probe printed and the slot preflight printed, typed as plain words: PowerShell rejects `<` and `>`.
+   Answer **N** when it offers to reboot. In the same fastbootd session, run `fastboot erase userdata` and
+   `fastboot erase metadata`, then `fastboot reboot`. See `docs/wipe-and-first-boot.md`. Never use
+   `fastboot -w`, `fastboot format`, or the v1.0.0 `EraseUserData.bat`, which runs `-w`.
 6. **First boot and setup.** The fork's image carries the shutdown fix, so reboots shouldn't hang.
    If one does, hold Power 10–15 s, boot, and install `magisk/rpc-shutdown-fix` as a fallback.
    Copy the backed-up saves back, reinstall the emulators, and log in to Steam in GameNative.
@@ -101,7 +104,7 @@ vbmeta. The only erase commands are the ones in step 5, after the system flash.
 
 | Situation | What to do |
 |---|---|
-| Android 14 boots but you want v1.0.0 back | Flash the backed-up `system_<slot>.img`, then **wipe data** (`EraseUserData.bat`). Android 13 can't read data Android 14 has upgraded. Restore saves from the backup. |
+| Android 14 boots but you want v1.0.0 back | Flash the backed-up `system_<slot>.img`, answer N to the reboot prompt, then **wipe data** with the two erases in `docs/wipe-and-first-boot.md` (not `EraseUserData.bat`). Android 13 can't read data Android 14 has upgraded. Restore saves from the backup. |
 | Boot chain damaged | Re-run the v1.0.0 `FlashPartitions.bat` from a complete extraction, wipe, restore saves. |
 | No fastboot at all | QFIL/EDL with `RPClassic_20250416`. Never use `RPClassicQ_20260324` on this board (black screen). Factory-reset if storage shows 32 GB. Last resort only. |
 
