@@ -1,7 +1,12 @@
-# GammaOS fork for the Retroid Pocket Classic
+# GammaOS Next for the Retroid Pocket Classic (unofficial fork)
 
-A performance-first fork of [GammaOS Next](https://github.com/TheGammaSqueeze/GammaOSNext) for the
-Retroid Pocket Classic (original board, made before March 2026).
+A performance-first, **unofficial** fork of [GammaOS Next](https://github.com/TheGammaSqueeze/GammaOSNext)
+for the Retroid Pocket Classic (original board, made before March 2026).
+
+> **Unofficial.** This is a community fork, not a GammaOS release. GammaOS is the work of
+> [TheGammaSqueeze](https://github.com/TheGammaSqueeze); please don't report problems with this fork
+> to the upstream project. Flashing firmware can leave a device unbootable; you do it at your own
+> risk, with no warranty (see `LICENSE`).
 
 The upstream Classic release is still v1.0.0 from July 2025 (Android 13 / LineageOS 20). This fork:
 
@@ -16,11 +21,24 @@ measurement.
 > **Not for Classic units made from March 2026 onwards ("Rev Q").** They boot-loop on any
 > GammaOS build. If your unit already boots GammaOS v1.0.0, it is the original board.
 
+## Download
+
+The system image (GammaOS Next 1.4.4 **Lite**, no Google services) will be attached to this
+repo's **Releases** once reboot, power-off, controls, Wi-Fi and audio are confirmed on a real
+unit. Until then, build it yourself with the steps below.
+
+**Requirements:** an original-board Classic already running **GammaOS Next v1.0.0** (Lite or
+Full), a Windows PC with platform-tools (adb and fastboot), and a full backup.
+
 ## How the upgrade works
 
 Only the `system` partition changes. The boot chain (boot, vendor_boot, dtbo) and the vendor
-partition stay as GammaOS v1.0.0 left them. Nothing is wiped: apps, saves and ROMs carry over.
-The new system image is flashed from fastbootd. This path is proven on a 6-button Classic in
+partition stay as GammaOS v1.0.0 left them. The new system image is flashed from fastbootd.
+
+- Coming from **v1.0.0 Lite**: no wipe should be needed; apps, saves and ROMs carry over.
+- Coming from **v1.0.0 Full** (with Google services): **wipe internal storage once**, right after
+  the flash (see `docs/wipe-and-first-boot.md`). Lite has no Google services, so Full's app data
+  can't carry over. Back up first. This path is proven on a 6-button Classic in
 [GammaOSNext issue #420](https://github.com/TheGammaSqueeze/GammaOSNext/issues/420). The 4-button
 and 6-button models use the same board.
 
@@ -138,7 +156,7 @@ Biggest levers for emulators, GameHub and GameNative, in rough order:
 
 | Lever | Where | What it does |
 |---|---|---|
-| Per-app Vulkan driver | App settings | The stock Qualcomm Vulkan driver is version 1.1. A Turnip driver gives Vulkan 1.3, which DXVK 2.x and VKD3D (DirectX 10–12 games) need. In GameNative, compare the built-in "A12 Fix" Turnip with the GammaOS developer's A613-tuned `GameNative-ubwc-nofp16-v7` build (TheGammaSqueeze/sd-tools). GameHub users on the Classic report the Qualcomm 819 adrenotools driver with DXVK 1.11 works. Turnip isn't always faster: in compute-heavy work the stock driver can be much quicker, so A/B per game. Back up saves first, since a bad driver can crash the device. |
+| Per-app Vulkan driver | App settings | The Classic's v1.0.0 vendor ships Qualcomm's "819" driver (Vulkan 1.3.295), but it only allows 16 KB of compute shared memory and 4 descriptor sets, which some DirectX 11/12 games need more of. A Turnip driver can help there. In GameNative, VKD3D 3.x needs 5 descriptor sets, so DX12 games such as Hades II need **VKD3D 2.14.1** on this device. In GameNative, compare the built-in "A12 Fix" Turnip with the GammaOS developer's A613-tuned `GameNative-ubwc-nofp16-v7` build (TheGammaSqueeze/sd-tools). GameHub users on the Classic report the Qualcomm 819 adrenotools driver with DXVK 1.11 works. Turnip isn't always faster: in compute-heavy work the stock driver can be much quicker, so A/B per game. Back up saves first, since a bad driver can crash the device. |
 | Lower resolution, frame cap | App settings | The GPU is memory-bandwidth bound, so fewer pixels is the main GPU lever. Use 620×540 (exactly half the screen) for PC games, 1x internal resolution for PS2 and GameCube, and "fast" CRT shaders only. Cap at 30 or 60 fps, never 40: on this 60 Hz screen 40 judders. |
 | GameNative CPU list | App settings | GameNative's default 32-bit Wine core list is 4–7. On the Classic only 6–7 are fast cores. Try 0–7 per container and compare. |
 | Async shaders and shader caches | App settings | Most "slowness" in Dolphin, Azahar, Eden and DXVK is shader-compile stutter. Turn on async or ubershaders and keep caches on internal storage. |
@@ -173,6 +191,22 @@ metrics"). Measure power with USB unplugged.
 
 ## Status
 
-None of the fixes have run on real hardware yet. They are built from source reading and one
-user's on-device report. Treat every step as a test, keep the backups, and keep the device
-charged and plugged in while flashing.
+- **Built and flashed** on one 4-button, 6 GB original-board Classic (2026-11-29): GammaOS Next
+  1.4.4 Lite with the fork's fixes, system-only over v1.0.0 Full, then the two-erase wipe. It
+  boots Android 14, the fork's system-side fixes are active, and the power modes behave.
+- **Not yet confirmed:** reboot and power-off (the main bug this fork fixes), Max mode surviving a
+  reboot, controls and rumble, Wi-Fi, audio, the SD card, and before/after benchmarks.
+
+Treat every step as a test, keep the backups, and keep the device charged and plugged in while
+flashing.
+
+## Credits and license
+
+- [GammaOS Next](https://github.com/TheGammaSqueeze/GammaOSNext) and
+  [GammaOSNextDistribution-14](https://github.com/TheGammaSqueeze/GammaOSNextDistribution-14) by
+  TheGammaSqueeze, based on LineageOS and AOSP. This fork only adds Classic-specific patches,
+  scripts and docs on top of the public 1.4.4 source.
+- [GammaOSNext issue #420](https://github.com/TheGammaSqueeze/GammaOSNext/issues/420) for proving the
+  system-only upgrade on the Classic and diagnosing the shutdown hang.
+- This repo's own files are under the Apache License 2.0 (`LICENSE`), the same license as
+  GammaOS Next. Apps bundled in the system image keep their own licenses.
