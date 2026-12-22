@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
+#include <algorithm>
+#include <chrono>
 #include "vert.h"
 #include "frag.h"
 
@@ -77,6 +79,7 @@ int main(int argc, char **argv) {
     GET(vkDestroyImage); GET(vkDestroyImageView); GET(vkDestroyBuffer); GET(vkFreeMemory);
     GET(vkDestroyRenderPass); GET(vkDestroyFramebuffer); GET(vkDestroyPipelineLayout);
     GET(vkDestroyPipeline); GET(vkDestroyShaderModule); GET(vkDestroyCommandPool); GET(vkDestroyFence);
+    GET(vkResetCommandPool); GET(vkResetFences);
     VkQueue queue;
     vkGetDeviceQueue(d, family, 0, &queue);
     VkPhysicalDeviceMemoryProperties mem;
@@ -179,29 +182,43 @@ int main(int argc, char **argv) {
     ca.commandPool = pool; ca.commandBufferCount = 1;
     VkCommandBuffer cmd;
     CHECK(vkAllocateCommandBuffers(d, &ca, &cmd));
-    VkCommandBufferBeginInfo cb{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-    CHECK(vkBeginCommandBuffer(cmd, &cb));
     VkRenderPassBeginInfo start{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     start.renderPass = pass; start.framebuffer = fb; start.renderArea = rect;
-    vkCmdBeginRenderPass(cmd, &start, VK_SUBPASS_CONTENTS_INLINE);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-    for (int i=0; i<12; ++i) vkCmdDraw(cmd, 3, 1, 0, 0);
-    vkCmdEndRenderPass(cmd);
     VkBufferImageCopy copy{};
     copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     copy.imageExtent = im.extent;
-    vkCmdCopyImageToBuffer(cmd, image, att.finalLayout, buf, 1, &copy);
     VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; barrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
-    CHECK(vkEndCommandBuffer(cmd));
     VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
     VkFence fence;
     CHECK(vkCreateFence(d, &fenceInfo, nullptr, &fence));
     VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     si.commandBufferCount = 1; si.pCommandBuffers = &cmd;
-    CHECK(vkQueueSubmit(queue, 1, &si, fence));
-    CHECK(vkWaitForFences(d, 1, &fence, VK_TRUE, 5000000000ULL));
+    using Clock = std::chrono::steady_clock;
+    constexpr int samples = 160, warmup = 80;
+    double times[samples];
+    for (int i=-warmup; i<samples; ++i) {
+        auto t0 = Clock::now();
+        CHECK(vkResetCommandPool(d, pool, 0));
+        CHECK(vkResetFences(d, 1, &fence));
+        VkCommandBufferBeginInfo cb{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        cb.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        CHECK(vkBeginCommandBuffer(cmd, &cb));
+        vkCmdBeginRenderPass(cmd, &start, VK_SUBPASS_CONTENTS_INLINE);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        for (int draw=0; draw<12; ++draw) vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRenderPass(cmd);
+        vkCmdCopyImageToBuffer(cmd, image, att.finalLayout, buf, 1, &copy);
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT,
+                             0, 1, &barrier, 0, nullptr, 0, nullptr);
+        CHECK(vkEndCommandBuffer(cmd));
+        CHECK(vkQueueSubmit(queue, 1, &si, fence));
+        CHECK(vkWaitForFences(d, 1, &fence, VK_TRUE, 5000000000ULL));
+        if (i >= 0) times[i] = std::chrono::duration<double, std::milli>(Clock::now()-t0).count();
+    }
+    std::sort(times, times+samples);
+    printf("640x480 12 draws + copy + wait, n=%d, median=%.3f ms, p95=%.3f ms\n",
+           samples, (times[79]+times[80])/2, times[151]);
     void *mapped;
     CHECK(vkMapMemory(d, bufMem, 0, bi.size, 0, &mapped));
     unsigned errors = 0;
