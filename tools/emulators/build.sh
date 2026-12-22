@@ -60,7 +60,7 @@ args=()
 case "$target" in
     pcsx)
         ndk=$ANDROID_NDK_HOME
-        "$ndk/ndk-build" -j4 APP_ABI=arm64-v8a APP_PLATFORM=android-34 \
+        "$ndk/ndk-build" -j4 APP_BUILD_SCRIPT="$PWD/jni/Android.mk" APP_ABI=arm64-v8a APP_PLATFORM=android-34 \
             APP_CFLAGS="-mtune=cortex-a78 -ffunction-sections -fdata-sections" \
             APP_OPTIM=release USE_ASYNC_GPU=1 USE_ASYNC_CDROM=1
         core=pcsx_rearmed_classic_libretro_android.so

@@ -9,13 +9,32 @@ on:
 permissions:
   contents: read
 jobs:
+  targets:
+    runs-on: ubuntu-24.04
+    outputs:
+      names: ${{ steps.choose.outputs.names }}
+    steps:
+      - id: choose
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          names = ["dolphin", "azahar", "pcsx", "armsx2", "vita3k"]
+          subset = re.search(r"\[only:([a-z0-9,]+)\]", os.environ["MESSAGE"])
+          if subset:
+              names = [name for name in names if name in subset[1].split(",")]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("names=" + json.dumps(names), file=out)
+          PY
   build:
+    needs: targets
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        target: [dolphin, azahar, pcsx, armsx2, vita3k]
+        target: ${{ fromJSON(needs.targets.outputs.names) }}
     steps:
       - uses: actions/checkout@v6
         with:
