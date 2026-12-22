@@ -1,0 +1,29 @@
+name: Classic offscreen Vulkan check
+on:
+  push:
+    branches: [codex/classic-graphics-lite]
+    paths: ['tools/vk-check/**', '.github/workflows/classic-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y glslang-tools
+          curl -fsSLO --retry 3 https://archive.mesa3d.org/mesa-26.3.1.tar.xz
+          echo '4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961  mesa-26.3.1.tar.xz' | sha256sum -c
+          tar xf mesa-26.3.1.tar.xz mesa-26.3.1/include/android_stub
+          glslangValidator -V tools/vk-check/check.vert --vn vert -o vert.h
+          glslangValidator -V tools/vk-check/check.frag --vn frag -o frag.h
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android34-clang++" \
+            -I. -Imesa-26.3.1/include/android_stub -O2 -Wall -Werror -std=c++17 -static-libstdc++ \
+            tools/vk-check/check.cpp -ldl -o rpc-check
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Classic-probe
+          path: rpc-check
