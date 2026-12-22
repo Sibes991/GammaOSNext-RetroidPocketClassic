@@ -1,0 +1,41 @@
+--- a/Source/Android/app/build.gradle.kts
++++ b/Source/Android/app/build.gradle.kts
+@@ -65,11 +65,10 @@
+     buildTypes {
+         // Signed by release key, allowing for upload to Play Store.
+         release {
+-            if (project.hasProperty("keystore")) {
+-                signingConfig = signingConfigs.getByName("release")
+-            }
+-
+-            resValue("string", "app_name_suffixed", "Dolphin Emulator")
++            signingConfig = signingConfigs.getByName("debug")
++            applicationIdSuffix = ".classiclite"
++
++            resValue("string", "app_name_suffixed", "Dolphin Classic Lite")
+             isMinifyEnabled = true
+             isShrinkResources = true
+             proguardFiles(
+@@ -100,7 +99,7 @@
+         ndk {
+             // We only officially support arm64-v8a and x86_64.
+             // If you want to try building other ABIs anyway, you need -DENABLE_GENERIC=ON.
+-            abiFilters += listOf("arm64-v8a", "x86_64") //, "armeabi-v7a", "x86"
++            abiFilters += listOf("arm64-v8a")
+         }
+ 
+         externalNativeBuild {
+@@ -108,7 +107,12 @@
+                 arguments(
+                     "-DANDROID_STL=c++_static",
+                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+-                    "-DCMAKE_BUILD_TYPE=RelWithDebInfo"
++                    "-DENABLE_TESTS=OFF",
++                    "-DENABLE_ANALYTICS=OFF",
++                    "-DENABLE_AUTOUPDATE=OFF",
++                    "-DCMAKE_C_FLAGS=-mtune=cortex-a78",
++                    "-DCMAKE_CXX_FLAGS=-mtune=cortex-a78",
++                    "-DCMAKE_BUILD_TYPE=Release"
+                     // , "-DENABLE_GENERIC=ON"
+                 )
+ 

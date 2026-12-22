@@ -1,0 +1,36 @@
+name: Classic emulator builds
+on:
+  push:
+    branches: [codex/classic-graphics-lite]
+    paths:
+      - 'tools/emulators/**'
+      - '.github/workflows/classic-emulators.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [dolphin, azahar, pcsx, armsx2, vita3k]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - name: Build and check arm64 test package
+        run: bash tools/emulators/build.sh "${{ matrix.target }}" "$RUNNER_TEMP/classic"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Classic-${{ matrix.target }}
+          path: ${{ runner.temp }}/classic/out/
+          if-no-files-found: error
