@@ -14,6 +14,7 @@ Numbers are only as good as the nodes the device exposes. Known caveats:
   own FPS/speed counter, or the --frames capture of the game's own layer.
 """
 import csv
+from pathlib import Path
 import statistics as st
 import sys
 
@@ -235,8 +236,38 @@ KEYS = ["busiest_cpu_util_pct", "gpu_mean_mhz", "gpu_busy_pct_mean", "bat_curren
         "fan_mean", "sf_flips_per_s_mean", "sf_flips_per_s_p5"]
 
 
+def run_notes(csv_path):
+    path = Path(csv_path).with_suffix(".notes.txt")
+    if not path.is_file():
+        return {}
+    data = {}
+    for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        key, sep, value = line.partition("=")
+        if sep:
+            data[key] = "".join(c for c in value if c.isprintable())
+    return data
+
+
+def compare_notes(a, b):
+    before, after = run_notes(a), run_notes(b)
+    if not (before or after):
+        return
+    print("Emulator readings from run notes (start / middle / end)")
+    for label, data in (("before", before), ("after", after)):
+        readings = " / ".join(data.get("fps_" + point) or "?" for point in ("start", "middle", "end"))
+        print(f"  {label}  {data.get('app', '?')}  {data.get('scene', '?')}  {readings}")
+        for key in ("renderer", "notes"):
+            if data.get(key):
+                print(f"    {data[key]}")
+    for key in ("scene", "minutes", "build", "performance_mode", "fan_mode", "battery_at_start"):
+        if key in before and key in after and before[key] != after[key]:
+            print(f"  Check differing {key} ({before[key]} vs {after[key]})")
+    print()
+
+
 def compare(a, b):
     sa, sb = summarise(a), summarise(b)
+    compare_notes(a, b)
     print(f"{'metric':28} {'before':>10} {'after':>10} {'delta':>10}")
     for k in KEYS:
         x, y = sa.get(k), sb.get(k)

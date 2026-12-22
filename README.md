@@ -3,6 +3,9 @@
 A performance-first, **unofficial** fork of [GammaOS Next](https://github.com/TheGammaSqueeze/GammaOSNext)
 for the Retroid Pocket Classic (original board, made before March 2026).
 
+This development branch also contains [Classic Lite emulator builds and A613 Vulkan experiments](docs/classic-graphics-lite.md).
+They run on Android 14 without flashing a new image.
+
 > **Unofficial.** This is a community fork, not a GammaOS release. GammaOS is the work of
 > [TheGammaSqueeze](https://github.com/TheGammaSqueeze); please don't report problems with this fork
 > to the upstream project. Flashing firmware can leave a device unbootable; you do it at your own
