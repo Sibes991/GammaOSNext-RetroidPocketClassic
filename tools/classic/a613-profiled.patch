@@ -1,0 +1,23 @@
+--- a/src/freedreno/vulkan/tu_autotune.cc
++++ b/src/freedreno/vulkan/tu_autotune.cc
+@@ -281,6 +281,9 @@
+          algo_strv = algo_str;
+       else if (device->instance->drirc.perf.autotune_algo)
+          algo_strv = device->instance->drirc.perf.autotune_algo;
++
++      if (!algo_str && algo_strv.empty() && device->physical_device->dev_id.gpu_id == 613)
++         algo_strv = "profiled";
+ 
+       if (!algo_strv.empty()) {
+          if (algo_strv == "bandwidth") {
+--- a/src/freedreno/vulkan/tu_device.cc
++++ b/src/freedreno/vulkan/tu_device.cc
+@@ -1022,7 +1022,7 @@
+             "turnip Mesa driver");
+    memset(p->driverInfo, 0, sizeof(p->driverInfo));
+    snprintf(p->driverInfo, VK_MAX_DRIVER_INFO_SIZE,
+-            "Mesa " PACKAGE_VERSION MESA_GIT_SHA1);
++            "Mesa " PACKAGE_VERSION MESA_GIT_SHA1 " RPC-A613-P1");
+    p->conformanceVersion = (VkConformanceVersion) {
+       .major = 1,
+       .minor = 4,

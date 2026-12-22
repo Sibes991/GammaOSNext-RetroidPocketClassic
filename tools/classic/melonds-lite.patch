@@ -1,0 +1,104 @@
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -29,14 +29,14 @@
+     compileSdk = AppConfig.compileSdkVersion
+     ndkVersion = AppConfig.ndkVersion
+     defaultConfig {
+-        applicationId = "me.magnum.melonds"
++        applicationId = "me.magnum.melonds.classiclite"
+         minSdk = AppConfig.minSdkVersion
+         targetSdk = AppConfig.targetSdkVersion
+         versionCode = AppConfig.versionCode
+         versionName = AppConfig.versionName
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+         ndk {
+-            abiFilters.addAll(listOf("arm64-v8a", "x86_64"))
++            abiFilters.add("arm64-v8a")
+         }
+         externalNativeBuild {
+             cmake {
+@@ -53,7 +53,7 @@
+             isMinifyEnabled = true
+             isShrinkResources = true
+             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+-            signingConfig = signingConfigs.getByName("release")
++            signingConfig = signingConfigs.getByName("debug")
+         }
+         getByName("debug") {
+             applicationIdSuffix = ".dev"
+@@ -64,7 +64,7 @@
+     productFlavors {
+         create("playStore") {
+             dimension = "version"
+-            versionNameSuffix = " PS"
++            versionNameSuffix = " Classic Lite P1"
+         }
+         create("gitHub") {
+             dimension = "version"
+--- a/app/CMakeLists.txt
++++ b/app/CMakeLists.txt
+@@ -4,6 +4,10 @@
+ 
+ add_compile_definitions(MELONDS_GL_HEADER=<GLES3/gl32.h>)
+ add_compile_definitions(EGL_EGLEXT_PROTOTYPES)
++
++if(ANDROID_ABI STREQUAL "arm64-v8a")
++    add_compile_options(-mtune=cortex-a78)
++endif()
+ 
+ set(BUILD_QT_SDL OFF)
+ set(ENABLE_GDBSTUB OFF)
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -31,7 +31,7 @@
+         android:name=".MelonDSApplication"
+         android:allowBackup="true"
+         android:icon="@mipmap/ic_launcher"
+-        android:label="@string/app_name"
++        android:label="@string/classic_lite_name"
+         android:networkSecurityConfig="@xml/network_security_config"
+         android:supportsRtl="true"
+         android:appCategory="game"
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -1,5 +1,6 @@
+ <resources xmlns:tools="http://schemas.android.com/tools">
+     <string name="app_name">melonDS</string>
++    <string name="classic_lite_name" translatable="false">melonDS Classic Lite</string>
+ 
+     <string name="ok">OK</string>
+     <string name="yes">Yes</string>
+--- a/app/src/main/cpp/renderer/FrameQueue.h
++++ b/app/src/main/cpp/renderer/FrameQueue.h
+@@ -12,8 +12,7 @@
+ 
+ using namespace melonDS;
+ 
+-// 9 frames should allow the emulator to run up 8x speed. This includes 8 frames ready to present, plus one frame currently being rendered to.
+-constexpr std::size_t FRAME_QUEUE_SIZE = 9;
++constexpr std::size_t FRAME_QUEUE_SIZE = 4;
+ 
+ struct Frame {
+     GLuint frameTexture{};
+--- a/app/src/main/cpp/renderer/FrameQueue.cpp
++++ b/app/src/main/cpp/renderer/FrameQueue.cpp
+@@ -110,6 +110,8 @@
+     }
+ 
+     presentQueue.clear();
++    if (previousFrame)
++        freeQueue.push(previousFrame);
+     previousFrame = nullptr;
+ 
+     EGLDisplay currentDisplay = eglGetCurrentDisplay();
+--- a/app/src/main/cpp/retroachievements/RetroAchievementsManager.cpp
++++ b/app/src/main/cpp/retroachievements/RetroAchievementsManager.cpp
+@@ -162,6 +162,8 @@
+ void RetroAchievementsManager::FrameUpdate()
+ {
+     std::unique_lock lock(runtimeLock);
++    if (loadedAchievements.empty() && loadedLeaderboards.empty() && !isRichPresenceEnabled)
++        return;
+     std::unique_lock instanceLock(activeInstanceLock);
+ 
+     activeInstance = this;

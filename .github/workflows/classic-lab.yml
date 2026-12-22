@@ -1,0 +1,59 @@
+name: Classic prototypes
+on:
+  push:
+    branches: [codex/classic-graphics-lite]
+    paths:
+      - 'tools/classic/**'
+      - '.github/workflows/classic-lab.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  turnip:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y bison flex ninja-build glslang-tools
+          python3 -m venv "$RUNNER_TEMP/mesa-python"
+          "$RUNNER_TEMP/mesa-python/bin/pip" install meson==1.9.1 mako pyyaml packaging
+          echo "$RUNNER_TEMP/mesa-python/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;28.0.13004108'
+      - name: Build and inspect both Turnip packages
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"
+          bash tools/classic/turnip.sh "$RUNNER_TEMP/turnip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Classic-Turnip
+          path: ${{ runner.temp }}/turnip/out/
+          if-no-files-found: error
+
+  melonds:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Select Android tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37' 'ndk;28.0.13004108' 'cmake;3.22.1'
+      - name: Build isolated test APK
+        run: bash tools/classic/melonds.sh "$RUNNER_TEMP/melonds"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Classic-melonDS
+          path: ${{ runner.temp }}/melonds/out/
+          if-no-files-found: error
