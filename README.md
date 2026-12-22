@@ -23,9 +23,9 @@ measurement.
 
 ## Download
 
-The system image (GammaOS Next 1.4.4 **Lite**, no Google services) will be attached to this
-repo's **Releases** once reboot, power-off, controls, Wi-Fi and audio are confirmed on a real
-unit. Until then, build it yourself with the steps below.
+**[Releases](https://github.com/Sibes991/GammaOSNext-RetroidPocketClassic/releases)** has the ready-made
+system image: GammaOS Next 1.4.4 **Lite** (Android 14, no Google services), with this fork's fixes
+built in. The release notes have the install steps and checksums.
 
 **Requirements:** an original-board Classic already running **GammaOS Next v1.0.0** (Lite or
 Full), a Windows PC with platform-tools (adb and fastboot), and a full backup.
@@ -191,14 +191,22 @@ metrics"). Measure power with USB unplugged.
 
 ## Status
 
-- **Built and flashed** on one 4-button, 6 GB original-board Classic (2026-11-29): GammaOS Next
-  1.4.4 Lite with the fork's fixes, system-only over v1.0.0 Full, then the two-erase wipe. It
-  boots Android 14, the fork's system-side fixes are active, and the power modes behave.
-- **Not yet confirmed:** reboot and power-off (the main bug this fork fixes), Max mode surviving a
-  reboot, controls and rumble, Wi-Fi, audio, the SD card, and before/after benchmarks.
+- **In daily use since 2026-11-29** on one 4-button, 6 GB original-board Classic: GammaOS Next
+  1.4.4 Lite with the fork's fixes, flashed system-only over v1.0.0 Full, then the two-erase wipe.
+  Regular play with frequent restarts and power-offs, and no bugs found. That includes reboot and
+  power-off, the main bug this fork fixes.
+- **Not tested here:** the 6-button model (same board; upstream's v1.0.0 was tested on both), and
+  coming from v1.0.0 **Lite** without a wipe.
+- **Not measured yet:** before/after benchmarks against `docs/baseline-v1.0.0.md`.
 
-Treat every step as a test, keep the backups, and keep the device charged and plugged in while
-flashing.
+Keep the backups, and keep the device charged and plugged in while flashing.
+
+### Security
+
+Like upstream GammaOS, this is a hobbyist build, not a locked-down one: it is a `userdebug` build
+signed with public test keys, SELinux is permissive, and **adb is on and accepts any computer
+without asking**. Don't plug it into a computer you don't trust, and turn off USB debugging in
+Developer options when you don't need it.
 
 ## Credits and license
 
@@ -209,4 +217,8 @@ flashing.
 - [GammaOSNext issue #420](https://github.com/TheGammaSqueeze/GammaOSNext/issues/420) for proving the
   system-only upgrade on the Classic and diagnosing the shutdown hang.
 - This repo's own files are under the Apache License 2.0 (`LICENSE`), the same license as
-  GammaOS Next. Apps bundled in the system image keep their own licenses.
+  GammaOS Next.
+- The system image includes the third-party apps that GammaOS Next 1.4.4 itself bundles, unchanged:
+  RetroArch, PPSSPP, Flycast, Mupen64Plus AE, DraStic, Daijisho, Firefox, Aurora Store, MiXplorer
+  and Magisk. Each belongs to its own authors and keeps its own license; DraStic and MiXplorer
+  are not open source.
