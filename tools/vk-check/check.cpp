@@ -19,6 +19,8 @@ int main(int argc, char **argv) {
     REQUIRE(argc == 2);
     bool stock = strcmp(argv[1], "stock") == 0;
     bool layered = getenv("RPC_BLEND") != nullptr;
+    bool tiles = getenv("RPC_TILES") != nullptr;
+    REQUIRE(!(tiles && layered));
     void *lib = dlopen(stock ? "libvulkan.so" : argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 1; }
     PFN_vkGetInstanceProcAddr lookup;
@@ -80,7 +82,7 @@ int main(int argc, char **argv) {
     GET(vkDestroyImage); GET(vkDestroyImageView); GET(vkDestroyBuffer); GET(vkFreeMemory);
     GET(vkDestroyRenderPass); GET(vkDestroyFramebuffer); GET(vkDestroyPipelineLayout);
     GET(vkDestroyPipeline); GET(vkDestroyShaderModule); GET(vkDestroyCommandPool); GET(vkDestroyFence);
-    GET(vkResetCommandPool); GET(vkResetFences);
+    GET(vkResetCommandPool); GET(vkResetFences); GET(vkCmdSetScissor);
     VkQueue queue;
     vkGetDeviceQueue(d, family, 0, &queue);
     VkPhysicalDeviceMemoryProperties mem;
@@ -124,7 +126,7 @@ int main(int argc, char **argv) {
     CHECK(vkCreateImageView(d, &vi, nullptr, &view));
     VkAttachmentDescription att{};
     att.format = im.format; att.samples = im.samples;
-    att.loadOp = layered ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    att.loadOp = (layered || tiles) ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     att.finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     VkAttachmentReference ref{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
@@ -180,6 +182,10 @@ int main(int argc, char **argv) {
     pi.stageCount = 2; pi.pStages = stages; pi.pVertexInputState = &input;
     pi.pInputAssemblyState = &assembly; pi.pViewportState = &vp; pi.pRasterizationState = &raster;
     pi.pMultisampleState = &ms; pi.pColorBlendState = &blend; pi.layout = layout; pi.renderPass = pass;
+    VkDynamicState scissor = VK_DYNAMIC_STATE_SCISSOR;
+    VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = 1; dynamic.pDynamicStates = &scissor;
+    if (tiles) pi.pDynamicState = &dynamic;
     VkPipeline pipeline;
     CHECK(vkCreateGraphicsPipelines(d, VK_NULL_HANDLE, 1, &pi, nullptr, &pipeline));
     VkCommandPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
@@ -193,7 +199,7 @@ int main(int argc, char **argv) {
     VkRenderPassBeginInfo start{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     start.renderPass = pass; start.framebuffer = fb; start.renderArea = rect;
     VkClearValue clear{};
-    if (layered) {
+    if (layered || tiles) {
         start.clearValueCount = 1;
         start.pClearValues = &clear;
     }
@@ -212,7 +218,9 @@ int main(int argc, char **argv) {
     double times[samples];
     long sum = 0, low = 2000, high = 0;
     int reads = 0;
-    for (int i=-warmup; i<samples; ++i) {
+    // For small draws, time just command recording, rendering and the fence.
+    // Use a separate untimed iteration to read back and verify that scene.
+    for (int i=-warmup; i<samples + int(tiles); ++i) {
         auto t0 = Clock::now();
         CHECK(vkResetCommandPool(d, pool, 0));
         CHECK(vkResetFences(d, 1, &fence));
@@ -221,14 +229,27 @@ int main(int argc, char **argv) {
         CHECK(vkBeginCommandBuffer(cmd, &cb));
         vkCmdBeginRenderPass(cmd, &start, VK_SUBPASS_CONTENTS_INLINE);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-        for (int draw=0; draw<12; ++draw) vkCmdDraw(cmd, 3, 1, 0, 0);
+        if (tiles) {
+            for (int y=0; y<int(h); y+=32) {
+                for (int x=0; x<int(w); x+=32) {
+                    VkRect2D tile{{x, y}, {32, 32}};
+                    vkCmdSetScissor(cmd, 0, 1, &tile);
+                    vkCmdDraw(cmd, 3, 1, 0, 0);
+                }
+            }
+        } else {
+            for (int draw=0; draw<12; ++draw) vkCmdDraw(cmd, 3, 1, 0, 0);
+        }
         vkCmdEndRenderPass(cmd);
-        vkCmdCopyImageToBuffer(cmd, image, att.finalLayout, buf, 1, &copy);
-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT,
-                             0, 1, &barrier, 0, nullptr, 0, nullptr);
+        if (!tiles || i == samples) {
+            vkCmdCopyImageToBuffer(cmd, image, att.finalLayout, buf, 1, &copy);
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT,
+                                 0, 1, &barrier, 0, nullptr, 0, nullptr);
+        }
         CHECK(vkEndCommandBuffer(cmd));
         CHECK(vkQueueSubmit(queue, 1, &si, fence));
         CHECK(vkWaitForFences(d, 1, &fence, VK_TRUE, 5000000000ULL));
+        if (i == samples) break;
         if (i >= 0) times[i] = std::chrono::duration<double, std::milli>(Clock::now()-t0).count();
         if (i >= 0 && i % 8 == 0) {
             FILE *f = fopen("/sys/class/kgsl/kgsl-3d0/gpuclk", "r");
@@ -246,10 +267,11 @@ int main(int argc, char **argv) {
         }
     }
     std::sort(times, times+samples);
-    printf("Scene: %s\n", layered ? "additive" : "opaque");
+    printf("Scene: %s\n", tiles ? "small draws" : layered ? "additive" : "opaque");
     if (reads) printf("GPU MHz min/mean/max: %ld/%ld/%ld (%d samples)\n", low, sum/reads, high, reads);
-    printf("640x480 12 draws + copy + wait, n=%d, median=%.3f ms, p95=%.3f ms\n",
-           samples, (times[79]+times[80])/2, times[151]);
+    printf("640x480 %s, n=%d, median=%.3f ms, p95=%.3f ms\n",
+           tiles ? "300 draws + wait" : "12 draws + copy + wait", samples,
+           (times[79]+times[80])/2, times[151]);
     void *mapped;
     CHECK(vkMapMemory(d, bufMem, 0, bi.size, 0, &mapped));
     unsigned errors = 0;

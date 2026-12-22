@@ -4,7 +4,8 @@
 #   bash tools/perf/bench.sh <app> <game-or-scene> [minutes]      (default 10 minutes)
 #   bash tools/perf/bench.sh --compare <before.csv> <after.csv>
 #
-#   app: dolphin | melonds | retroarch | gamenative | gamehub
+#   app: dolphin | melonds | azahar | armsx2 | vita3k | retroarch | gamenative | gamehub
+#   add -lite to emulator names to label a Classic test build; use retroarch-lite for PCSX
 #
 # What it does:
 #   1. Records the current state (build, performance mode, governor, fan) next to the run.
@@ -34,7 +35,7 @@ fi
 
 [ $# -ge 2 ] || { sed -n '2,10p' "$0"; exit 2; }
 APP="$1"; SCENE="$2"; MIN="${3:-10}"
-case "$APP" in dolphin|melonds|retroarch|gamenative|gamehub) ;; *) echo "unknown app: $APP" >&2; exit 2 ;; esac
+case "${APP%-lite}" in dolphin|melonds|azahar|armsx2|vita3k|retroarch|gamenative|gamehub) ;; *) echo "unknown app: $APP" >&2; exit 2 ;; esac
 case "$MIN" in ''|*[!0-9]*) echo "minutes must be a whole number" >&2; exit 2 ;; esac
 
 [ "$(adb get-state 2>/dev/null | tr -d '\r')" = device ] || { echo "Classic not connected (USB debugging on, File transfer mode)." >&2; exit 1; }
@@ -54,7 +55,7 @@ echo "  - The game is loaded at the test spot (same savestate every time), FPS o
 echo "  - Shader cache warm: you already played this scene once since installing the app."
 echo "  - Device has been idle a few minutes (not hot). Same brightness and volume each run."
 echo "  - For battery numbers, unplug after starting (power is only counted while discharging)."
-read -r -p "Press Enter to start logging, then start playing. " _
+read -r -p "Optional renderer, driver, resolution and version. Press Enter to start logging and play. " renderer
 
 start_ts=$(date +%Y%m%d-%H%M%S)
 bash "$HERE/rpc-perf-log.sh" -i 2 -d $((MIN * 60)) -l "$LABEL" -o "$OUT"
@@ -70,6 +71,7 @@ read -r -p "Any stutter, crash or audio crackle? (short note, Enter for none): "
 {
     echo "app=$APP"; echo "scene=$SCENE"; echo "minutes=$MIN"; echo "started=$start_ts"
     echo "build=$build"; echo "performance_mode=$mode"; echo "fan_mode=$fan"; echo "battery_at_start=$charging"
+    echo "renderer=$renderer"
     echo "fps_start=$f1"; echo "fps_middle=$f2"; echo "fps_end=$f3"; echo "notes=$n"
 } > "$notes"
 echo

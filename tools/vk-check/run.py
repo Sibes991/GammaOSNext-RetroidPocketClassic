@@ -19,7 +19,7 @@ def check_hash(path, expected):
         raise SystemExit(f"Checksum mismatch: {path.name}")
 
 
-def main(folder, probe_sha, compare_memory=False, blend=False):
+def main(folder, probe_sha, compare_memory=False, blend=False, tiles=False):
     check_hash(folder / "Classic-probe.zip", probe_sha)
     check_hash(folder / "Classic-Turnip/Classic-A613-control.zip",
                "0f474d31603cd0e1fc2495a73dafa741d077b28f963ff74d8d5dab68455fa3e1")
@@ -56,12 +56,17 @@ def main(folder, probe_sha, compare_memory=False, blend=False):
                 env = f"TU_AUTOTUNE_ALGO={mode}" if override else ""
                 if blend:
                     env += " RPC_BLEND=1"
+                if tiles:
+                    env += " RPC_TILES=1"
                 driver = "./control.so" if override else mode
                 result = adb("shell", f"cd {remote} && MESA_SHADER_CACHE_DISABLE=true {env} "
                              f"HOME={remote} timeout 20 ./rpc-check {driver}")
                 print(result, flush=True)
                 if "Pixels tested: 307200, mismatches: 0" not in result:
                     raise RuntimeError("Missing pixel verification")
+                expected = "small draws" if tiles else "additive" if blend else "opaque"
+                if f"Scene: {expected}" not in result.splitlines():
+                    raise RuntimeError("Unexpected probe version or scene")
                 if ("RPC-A613-P1" in result) != (mode == "./profiled.so"):
                     raise RuntimeError("Unexpected driver")
         finally:
@@ -72,6 +77,8 @@ def main(folder, probe_sha, compare_memory=False, blend=False):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 3 or set(sys.argv[3:]) - {"--memory", "--blend"}:
-        raise SystemExit("Usage: run.py FOLDER EXPECTED_PROBE_ARCHIVE_SHA256 [--memory] [--blend]")
-    main(Path(sys.argv[1]), sys.argv[2], "--memory" in sys.argv[3:], "--blend" in sys.argv[3:])
+    flags = set(sys.argv[3:])
+    if (len(sys.argv) < 3 or flags - {"--memory", "--blend", "--tiles"}
+            or {"--blend", "--tiles"} <= flags):
+        raise SystemExit("Usage: run.py FOLDER EXPECTED_PROBE_ARCHIVE_SHA256 [--memory] [--blend | --tiles]")
+    main(Path(sys.argv[1]), sys.argv[2], "--memory" in flags, "--blend" in flags, "--tiles" in flags)
