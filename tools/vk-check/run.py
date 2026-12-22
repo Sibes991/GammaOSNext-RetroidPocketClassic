@@ -19,7 +19,7 @@ def check_hash(path, expected):
         raise SystemExit(f"Checksum mismatch: {path.name}")
 
 
-def main(folder, probe_sha):
+def main(folder, probe_sha, compare_memory=False, blend=False):
     check_hash(folder / "Classic-probe.zip", probe_sha)
     check_hash(folder / "Classic-Turnip/Classic-A613-control.zip",
                "0f474d31603cd0e1fc2495a73dafa741d077b28f963ff74d8d5dab68455fa3e1")
@@ -47,10 +47,18 @@ def main(folder, probe_sha):
                 adb("push", str(Path(tmp) / name), remote + "/" + name)
             adb("shell", "chmod", "700", remote + "/rpc-check")
             modes = ("stock", "./control.so", "./profiled.so")
-            for mode in modes + modes[1:] + modes[:1] + modes[2:] + modes[:2]:
+            if compare_memory:
+                modes = ("stock", "prefer_sysmem", "prefer_gmem")
+            for i in range(len(modes)**2):
+                mode = modes[(i // len(modes) + i) % len(modes)]
                 print(mode, flush=True)
-                result = adb("shell", f"cd {remote} && MESA_SHADER_CACHE_DISABLE=true "
-                             f"HOME={remote} timeout 20 ./rpc-check {mode}")
+                override = mode.startswith("prefer_")
+                env = f"TU_AUTOTUNE_ALGO={mode}" if override else ""
+                if blend:
+                    env += " RPC_BLEND=1"
+                driver = "./control.so" if override else mode
+                result = adb("shell", f"cd {remote} && MESA_SHADER_CACHE_DISABLE=true {env} "
+                             f"HOME={remote} timeout 20 ./rpc-check {driver}")
                 print(result, flush=True)
                 if "Pixels tested: 307200, mismatches: 0" not in result:
                     raise RuntimeError("Missing pixel verification")
@@ -64,6 +72,6 @@ def main(folder, probe_sha):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        raise SystemExit("Usage: run.py FOLDER EXPECTED_PROBE_ARCHIVE_SHA256")
-    main(Path(sys.argv[1]), sys.argv[2])
+    if len(sys.argv) < 3 or set(sys.argv[3:]) - {"--memory", "--blend"}:
+        raise SystemExit("Usage: run.py FOLDER EXPECTED_PROBE_ARCHIVE_SHA256 [--memory] [--blend]")
+    main(Path(sys.argv[1]), sys.argv[2], "--memory" in sys.argv[3:], "--blend" in sys.argv[3:])

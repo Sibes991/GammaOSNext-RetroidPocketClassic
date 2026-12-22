@@ -18,6 +18,7 @@ int main(int argc, char **argv) {
     setbuf(stdout, nullptr);
     REQUIRE(argc == 2);
     bool stock = strcmp(argv[1], "stock") == 0;
+    bool layered = getenv("RPC_BLEND") != nullptr;
     void *lib = dlopen(stock ? "libvulkan.so" : argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 1; }
     PFN_vkGetInstanceProcAddr lookup;
@@ -123,7 +124,7 @@ int main(int argc, char **argv) {
     CHECK(vkCreateImageView(d, &vi, nullptr, &view));
     VkAttachmentDescription att{};
     att.format = im.format; att.samples = im.samples;
-    att.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    att.loadOp = layered ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     att.finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     VkAttachmentReference ref{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
@@ -166,6 +167,13 @@ int main(int argc, char **argv) {
     ms.rasterizationSamples = im.samples;
     VkPipelineColorBlendAttachmentState mask{};
     mask.colorWriteMask = 15;
+    if (layered) {
+        mask.blendEnable = VK_TRUE;
+        mask.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        mask.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        mask.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        mask.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    }
     VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
     blend.attachmentCount = 1; blend.pAttachments = &mask;
     VkGraphicsPipelineCreateInfo pi{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
@@ -184,6 +192,11 @@ int main(int argc, char **argv) {
     CHECK(vkAllocateCommandBuffers(d, &ca, &cmd));
     VkRenderPassBeginInfo start{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     start.renderPass = pass; start.framebuffer = fb; start.renderArea = rect;
+    VkClearValue clear{};
+    if (layered) {
+        start.clearValueCount = 1;
+        start.pClearValues = &clear;
+    }
     VkBufferImageCopy copy{};
     copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     copy.imageExtent = im.extent;
@@ -197,6 +210,8 @@ int main(int argc, char **argv) {
     using Clock = std::chrono::steady_clock;
     constexpr int samples = 160, warmup = 80;
     double times[samples];
+    long sum = 0, low = 2000, high = 0;
+    int reads = 0;
     for (int i=-warmup; i<samples; ++i) {
         auto t0 = Clock::now();
         CHECK(vkResetCommandPool(d, pool, 0));
@@ -215,8 +230,24 @@ int main(int argc, char **argv) {
         CHECK(vkQueueSubmit(queue, 1, &si, fence));
         CHECK(vkWaitForFences(d, 1, &fence, VK_TRUE, 5000000000ULL));
         if (i >= 0) times[i] = std::chrono::duration<double, std::milli>(Clock::now()-t0).count();
+        if (i >= 0 && i % 8 == 0) {
+            FILE *f = fopen("/sys/class/kgsl/kgsl-3d0/gpuclk", "r");
+            if (f) {
+                long hz;
+                if (fscanf(f, "%ld", &hz) == 1 && hz > 0) {
+                    long mhz = hz / 1000000;
+                    low = std::min(low, mhz);
+                    high = std::max(high, mhz);
+                    sum += mhz;
+                    ++reads;
+                }
+                fclose(f);
+            }
+        }
     }
     std::sort(times, times+samples);
+    printf("Scene: %s\n", layered ? "additive" : "opaque");
+    if (reads) printf("GPU MHz min/mean/max: %ld/%ld/%ld (%d samples)\n", low, sum/reads, high, reads);
     printf("640x480 12 draws + copy + wait, n=%d, median=%.3f ms, p95=%.3f ms\n",
            samples, (times[79]+times[80])/2, times[151]);
     void *mapped;
